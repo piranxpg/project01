@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>국내 ETF 수익률 대시보드</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  </head>
+  <body>
+    <main>
+      <h1>국내 ETF 수익률 대시보드</h1>
+      <p>
+        일간 / 주간 / 월간 / 년간 수익률을 한 번에 조회합니다.
+        <button id="reload">새로고침</button>
+      </p>
+
+      <div id="meta" class="meta"></div>
+      <div id="error" class="error"></div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>티커</th>
+            <th>ETF명</th>
+            <th>일간(%)</th>
+            <th>주간(%)</th>
+            <th>월간(%)</th>
+            <th>년간(%)</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </main>
+
+    <script>
+      const rowsEl = document.getElementById('rows');
+      const errorEl = document.getElementById('error');
+      const metaEl = document.getElementById('meta');
+      const reloadBtn = document.getElementById('reload');
+
+      const colorClass = (value) => (value > 0 ? 'up' : value < 0 ? 'down' : 'flat');
+
+      const pctCell = (value) => `<td class="${colorClass(value)}">${value.toFixed(2)}</td>`;
+
+      async function loadData() {
+        errorEl.textContent = '';
+        rowsEl.innerHTML = '<tr><td colspan="6">불러오는 중...</td></tr>';
+
+        try {
+          const response = await fetch('/api/returns');
+          const payload = await response.json();
+
+          if (!payload.ok) {
+            throw new Error(payload.error || '데이터 조회에 실패했습니다.');
+          }
+
+          const entries = Object.entries(payload.data);
+          if (entries.length === 0) {
+            rowsEl.innerHTML = '<tr><td colspan="6">표시할 ETF 데이터가 없습니다.</td></tr>';
+            return;
+          }
+
+          const first = entries[0][1];
+          metaEl.textContent = `기준일: ${first.dates.end} (일간 비교일 ${first.dates.daily}, 주간 ${first.dates.weekly}, 월간 ${first.dates.monthly}, 년간 ${first.dates.yearly})`;
+
+          rowsEl.innerHTML = entries
+            .map(([ticker, item]) => {
+              return `
+                <tr>
+                  <td>${ticker}</td>
+                  <td>${item.name}</td>
+                  ${pctCell(item.returns.daily)}
+                  ${pctCell(item.returns.weekly)}
+                  ${pctCell(item.returns.monthly)}
+                  ${pctCell(item.returns.yearly)}
+                </tr>
+              `;
+            })
+            .join('');
+        } catch (error) {
+          rowsEl.innerHTML = '';
+          errorEl.textContent = `오류: ${error.message}`;
+        }
+      }
+
+      reloadBtn.addEventListener('click', loadData);
+      loadData();
+    </script>
+  </body>
+</html>
